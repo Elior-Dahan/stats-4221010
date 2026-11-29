@@ -29,6 +29,7 @@ C.setSetting_('AUTH_MODE', 'register');
 assert.strictEqual(call({ action: 'config' }).authMode, 'register');
 assert.ok(C.settings_().SUBMIT_DEADLINE instanceof Date, 'default deadline is a date');
 C.setSetting_('SUBMIT_DEADLINE', '');
+C.setSetting_('REVIEW_DEADLINE', new Date(Date.now() + 7 * 864e5)); // the default date may already be past
 assert.ok(!call({ action: 'register', id: '999999999', secret: 'xxxxxx' }).ok, 'unknown id rejected');
 names.forEach(n => assert.ok(call(Object.assign({ action: 'register' }, cred(n))).ok, 'register ' + n));
 assert.ok(!call({ action: 'register', id: id('A'), secret: 'again!' }).ok, 'double register rejected');
@@ -128,7 +129,7 @@ const quality = {}; Object.values(authorsOf).forEach((q, i) => { quality[q] = i;
 const just = 'x'.repeat(90);
 names.filter(n => n !== 'H').forEach(n => {
   const mine = C.table_('Assignments').filter(a => a.reviewer_id === id(n));
-  const items = mine.map(a => ({ question: a.question_id, score: 50 + quality[a.question_id], flagged: false, aiLike: 1 + quality[a.question_id] % 5 }));
+  const items = mine.map(a => ({ question: a.question_id, score: 50 + quality[a.question_id], flagged: false, worked: 1 + quality[a.question_id] % 5 }));
   const ranking = mine.map(a => a.question_id).sort((x, y) => quality[y] - quality[x]);
   if (n === 'A') { items[0].flagged = true; items[0].flagText = 'סעיף ג שגוי, התשובה 3/7'; }
   const x = call(Object.assign({ action: 'submitReview', items, ranking, justification: just }, cred(n)));
@@ -138,7 +139,7 @@ names.filter(n => n !== 'H').forEach(n => {
   const mineH = C.table_('Assignments').filter(a => a.reviewer_id === id('H'));
   const noAi = mineH.map(a => ({ question: a.question_id, score: 50, flagged: false }));
   const rr = call(Object.assign({ action: 'submitReview', items: noAi, ranking: mineH.map(a => a.question_id), justification: just }, cred('H')));
-  assert.ok(!rr.ok && rr.error.includes("צ'אט"), 'the chatbot-likeness rating is required');
+  assert.ok(!rr.ok && rr.error.includes('עבדו'), 'the worked-on rating is required');
 }
 r = call(Object.assign({ action: 'submitReview', items: [], ranking: [], justification: just }, cred('H')));
 assert.ok(!r.ok, 'incomplete review rejected');
@@ -176,7 +177,7 @@ assert.strictEqual(g('A').question_id, g('B').question_id);
 assert.strictEqual(g('J').question_id, g('A').question_id, 'J shares the group question');
 assert.strictEqual(Number(g('J').valid_points), Number(g('A').valid_points));
 grades.forEach(x => assert.strictEqual(Number(x.total), Number(x.valid_points) + Number(x.competitive_points) + Number(x.bonus)));
-assert.ok(C.table_('Reviews').every(r => r.ai_like >= 1 && r.ai_like <= 5), 'ai_like stored');
+assert.ok(C.table_('Reviews').every(r => r.worked_1to5 >= 1 && r.worked_1to5 <= 5), 'worked_1to5 stored');
 console.log(grades.map(x => [x.name, x.question_id, x.mean_rank, x.tier_points, x.competitive_points, x.bonus, x.total].join(' | ')).join('\n'));
 
 C.setSetting_('RESULTS_PUBLISHED', 'TRUE');

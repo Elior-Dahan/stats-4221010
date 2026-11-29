@@ -14,6 +14,7 @@ const admin = {
     C.setSetting_('AUTH_MODE', 'register');
     C.setSetting_('SUBMIT_DEADLINE', new Date(Date.now() + 864e5));
     C.setSetting_('REVIEW_OPEN', '');
+    C.setSetting_('REVIEW_DEADLINE', new Date(Date.now() + 7 * 864e5));
     C.setSetting_('RESULTS_PUBLISHED', 'FALSE');
   },
   addStudents(rows) {
