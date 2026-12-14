@@ -19,7 +19,7 @@
         justification: '', submitted_at: null
       },
       feedback: { done: false },
-      results: { valid: 3, competitive: 1, tier: 1, reviewComplete: true, bonus: 0.5, total: 4.5, meanScore: 71.4, nReviews: 6 }
+      results: { valid: 3, competitive: 1, tier: 1, reviewComplete: true, bonus: 0.5, total: 4.5 }
     };
   };
   reset();

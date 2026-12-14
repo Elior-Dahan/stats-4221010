@@ -180,9 +180,32 @@ grades.forEach(x => assert.strictEqual(Number(x.total), Number(x.valid_points) +
 assert.ok(C.table_('Reviews').every(r => r.worked_1to5 >= 1 && r.worked_1to5 <= 5), 'worked_1to5 stored');
 console.log(grades.map(x => [x.name, x.question_id, x.mean_rank, x.tier_points, x.competitive_points, x.bonus, x.total].join(' | ')).join('\n'));
 
+// MINOR flag: bonus for the flagger, no penalty for the authors; TA overrides from their sheets
+const flaggedQ = flags[0].question_id, flagger = flags[0].reviewer_id;
+E.sheets.Flags.d[1][3] = 'MINOR';
+E.sheets.TierOverrides.appendRow([flaggedQ, 2, 'test']);
+E.sheets.GradeOverrides.appendRow([id('H'), 3, '', '', 'agreed']);
+C.computeGrades();
+const grades2 = C.table_('Grades');
+const g2 = (sid) => grades2.find(x => x.student_id === sid);
+assert.strictEqual(Number(g2(flagger).bonus), 0.5, 'MINOR still earns the bonus');
+const author = Object.keys(authorsOf).find(sid => authorsOf[sid] === flaggedQ);
+assert.strictEqual(Number(g2(author).valid_points), 3, 'MINOR: authors keep their 3 points');
+assert.strictEqual(Number(g2(author).tier_points), 2, 'tier override applied');
+assert.strictEqual(Number(g2(id('H')).valid_points), 3); assert.strictEqual(Number(g2(id('H')).total), 3 + Number(g2(id('H')).competitive_points) + Number(g2(id('H')).bonus));
+E.sheets.TierOverrides.appendRow(['NOPE', 1, '']);
+const before = JSON.stringify(E.sheets.Grades.d);
+C.computeGrades();
+assert.ok(/לא חושבו ציונים/.test(C.lastAlert), 'bad override is reported');
+assert.strictEqual(JSON.stringify(E.sheets.Grades.d), before, 'grades untouched after a bad override');
+E.sheets.TierOverrides.d.pop(); E.sheets.TierOverrides.d.pop(); E.sheets.GradeOverrides.d.pop();
+E.sheets.Flags.d[1][3] = 'TRUE';
+C.computeGrades();
+
 C.setSetting_('RESULTS_PUBLISHED', 'TRUE');
 r = call(Object.assign({ action: 'state' }, cred('A')));
 assert.strictEqual(r.state.results.total, Number(g('A').total));
+assert.ok(!('meanScore' in r.state.results) && !('nReviews' in r.state.results), 'students do not see the mean 0-100 score');
 
 C.exportData();
 const ex = C.table_('Export_Students');

@@ -18,6 +18,8 @@ const TABS = {
   notes: 'RankNotes',
   flags: 'Flags',
   grades: 'Grades',
+  tierOverrides: 'TierOverrides',
+  gradeOverrides: 'GradeOverrides',
   feedback: 'Feedback',
   exportStudents: 'Export_Students',
   exportReviews: 'Export_Reviews'
@@ -35,7 +37,13 @@ const HEADERS = {
   // data only, never graded or shown to authors
   Reviews: ['reviewer_id', 'question_id', 'position', 'score', 'unsolved', 'flagged', 'flag_text', 'rank', 'submitted_at', 'worked_1to5'],
   RankNotes: ['reviewer_id', 'justification', 'submitted_at'],
+  // confirmed: TRUE = real error (question loses its 3 points, flagger gets the bonus);
+  // MINOR = a slip that changes no result (flagger gets the bonus, no penalty); FALSE = not an error
   Flags: ['question_id', 'reviewer_id', 'flag_text', 'confirmed', 'ta_note'],
+  // filled by hand by the TA: tier (0/1/2) replaces the computed tier of that question
+  TierOverrides: ['question_id', 'tier', 'reason'],
+  // filled by hand by the TA: a non-empty field replaces the computed value for that student; total is recomputed
+  GradeOverrides: ['student_id', 'valid_points', 'competitive_points', 'bonus', 'reason'],
   Grades: ['student_id', 'name', 'question_id', 'valid_points', 'mean_rank', 'mean_score', 'n_reviews', 'tier_points',
     'review_complete', 'competitive_points', 'bonus', 'total', 'note'],
   // Anonymous: no student column, date without time, rows inserted at a random position.
@@ -328,8 +336,7 @@ function state_(me, s) {
     if (g) {
       out.results = {
         valid: Number(g.valid_points), competitive: Number(g.competitive_points), tier: Number(g.tier_points),
-        reviewComplete: truthy_(g.review_complete), bonus: Number(g.bonus), total: Number(g.total),
-        meanScore: g.mean_score === '' ? null : Number(g.mean_score), nReviews: Number(g.n_reviews)
+        reviewComplete: truthy_(g.review_complete), bonus: Number(g.bonus), total: Number(g.total)
       };
     }
   }
@@ -487,6 +494,7 @@ function setup() {
     }
   });
   sheet_(TABS.students).getRange('A:A').setNumberFormat('@');
+  sheet_(TABS.gradeOverrides).getRange('A:A').setNumberFormat('@');
   const set = sheet_(TABS.settings);
   const have = table_(TABS.settings).map(r => r.key);
   DEFAULT_SETTINGS.forEach(function (row) { if (have.indexOf(row[0]) < 0) set.appendRow(row); });
@@ -571,7 +579,7 @@ function refreshFlags() {
   if (rows.length) {
     sh.getRange(2, 1, rows.length, 5).setValues(rows);
     sh.getRange(2, 4, rows.length, 1).setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInList(['TRUE', 'FALSE'], true).build());
+      SpreadsheetApp.newDataValidation().requireValueInList(['TRUE', 'MINOR', 'FALSE'], true).build());
   }
   SpreadsheetApp.getUi().alert(rows.length + ' סימוני טעות. בעמודה confirmed: TRUE אם יש טעות אמיתית בפתרון, FALSE אם אין. אחר כך: חישוב ציונים.');
 }
@@ -590,11 +598,13 @@ function computeGrades() {
   const completed = Object.keys(assignedCount).filter(sid => notes[sid] && doneCount[sid] === assignedCount[sid]);
   const flags = table_(TABS.flags);
   const confirmed = flags.filter(f => truthy_(f.confirmed));
+  const minor = flags.filter(f => String(f.confirmed).trim().toUpperCase() === 'MINOR');
   const unchecked = flags.filter(f => String(f.confirmed) === '');
   const ui = SpreadsheetApp.getUi();
   if (unchecked.length && ui.alert(unchecked.length + ' סימוני טעות עוד לא נבדקו (confirmed ריק) ויחושבו כ-FALSE. להמשיך?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 
-  const res = computeGrades_({
+  let res;
+  try { res = computeGrades_({
     questions: table_(TABS.questions).map(r => ({ id: r.question_id, authors: authorsOf_(r) })),
     students: students.map(r => r.student_id),
     assignments: assignments.map(a => ({ reviewer: a.reviewer_id, question: a.question_id })),
@@ -602,9 +612,13 @@ function computeGrades() {
       .map(r => ({ reviewer: r.reviewer_id, question: r.question_id, rank: r.rank, score: r.score })),
     completedReviewers: completed,
     errorQuestions: confirmed.map(f => f.question_id),
-    confirmedFlags: confirmed.map(f => ({ reviewer: f.reviewer_id, question: f.question_id })),
-    bonusPerFlag: Number(s.BONUS_PER_FLAG), bonusCap: Number(s.BONUS_CAP)
-  });
+    confirmedFlags: confirmed.concat(minor).map(f => ({ reviewer: f.reviewer_id, question: f.question_id })),
+    bonusPerFlag: Number(s.BONUS_PER_FLAG), bonusCap: Number(s.BONUS_CAP),
+    tierOverrides: optionalTable_(TABS.tierOverrides).filter(r => String(r.question_id).trim() !== '')
+      .map(r => ({ question: String(r.question_id).trim(), tier: r.tier, reason: r.reason })),
+    gradeOverrides: optionalTable_(TABS.gradeOverrides).filter(r => String(r.student_id).trim() !== '')
+      .map(r => ({ student: String(r.student_id).trim(), valid: r.valid_points, competitive: r.competitive_points, bonus: r.bonus, reason: r.reason }))
+  }); } catch (e) { ui.alert('לא חושבו ציונים: ' + e.message); return; }
   const round = v => v == null ? '' : Math.round(v * 1000) / 1000;
   const rows = students.map(function (st) {
     const g = res.students[st.student_id];
@@ -857,6 +871,11 @@ function asDate_(v) {
 function iso_(v) {
   const d = asDate_(v);
   return d ? d.toISOString() : null;
+}
+
+/** Rows of a tab that may not exist yet (created by setup after a code update). */
+function optionalTable_(name) {
+  return SpreadsheetApp.getActive().getSheetByName(name) ? table_(name) : [];
 }
 
 function truthy_(v) {

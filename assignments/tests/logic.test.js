@@ -32,6 +32,22 @@ assert.strictEqual(g.students['2'].competitive,0); // assigned but not completed
 assert.strictEqual(g.students['1'].total,3+2+1); // bonus capped
 assert.strictEqual(g.students['6'].valid,0);
 assert.strictEqual(g.students['8'].total,0);
+// TA overrides: a tier set by hand replaces the computed one (up or down); a grade field set by hand replaces its value
+const g2=L.computeGrades_({questions:qs,students:['1','2','3','4','5','6','7','8'],
+  assignments:[{reviewer:'1',question:'B'},{reviewer:'2',question:'B'}],
+  reviews,completedReviewers:['1'],errorQuestions:[],confirmedFlags:[{reviewer:'1',question:'D'}],
+  tierOverrides:[{question:'F',tier:1,reason:'boundary'},{question:'C',tier:'1',reason:'reversed judge'}],
+  gradeOverrides:[{student:'8',valid:3,competitive:'',bonus:'',reason:'late, agreed'}]});
+assert.strictEqual(g2.questions.F.tier,1); assert.strictEqual(g2.questions.F.computedTier,0);
+assert.strictEqual(g2.questions.C.tier,1); assert.strictEqual(g2.students['4'].competitive,1);
+assert.ok(/tier set by TA \(computed 2\): reversed judge/.test(g2.students['4'].note));
+assert.strictEqual(g2.students['8'].total,3); assert.strictEqual(g2.students['8'].valid,3);
+assert.ok(/set by TA: late, agreed/.test(g2.students['8'].note));
+assert.strictEqual(g2.students['6'].valid,3,'no confirmed error: E keeps its 3 points');
+assert.strictEqual(g2.students['1'].bonus,0.5);
+assert.throws(()=>L.computeGrades_({questions:qs,students:['1'],reviews,tierOverrides:[{question:'Z',tier:1}]}),/unknown question/);
+assert.throws(()=>L.computeGrades_({questions:qs,students:['1'],reviews,tierOverrides:[{question:'A',tier:3}]}),/0, 1 or 2/);
+assert.throws(()=>L.computeGrades_({questions:qs,students:['1'],reviews,gradeOverrides:[{student:'99',valid:3}]}),/not on the roster/);
 // PDF metadata stripping (Info dictionary + XMP), length preserved
 const sample = '%PDF-1.7\n1 0 obj\n<< /Author (Itai \\(TA\\) Levi) /Title <FEFF05D0> /Producer (Word) >>\nendobj\n' +
   '2 0 obj << /Length 200 >> stream\n<x:xmpmeta><dc:creator><rdf:Seq><rdf:li>Itai Levi</rdf:li></rdf:Seq></dc:creator>' +

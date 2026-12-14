@@ -845,8 +845,7 @@ const API_URL = window.ASSIGNMENT_API_URL || '';
       el('table', { class: 'score-table' }, el('tbody', {},
         el('tr', {}, el('td', { text: 'שאלה ופתרון תקינים' }), el('td', { text: g.valid + ' מתוך 3' })),
         el('tr', {}, el('td', { text: 'ציון תחרותי' + (tierText ? ' (' + tierText + ')' : '') + (!g.reviewComplete ? ' – השיפוט שלכם לא הושלם' : '') }), el('td', { text: g.competitive + ' מתוך 2' })),
-        el('tr', {}, el('td', { text: 'בונוס מציאת טעויות' }), el('td', { text: String(g.bonus) })),
-        g.meanScore != null ? el('tr', {}, el('td', { text: 'הציון הממוצע (מ-0 עד 100) שהשאלה שלכם קיבלה מ-' + g.nReviews + ' שופטים' }), el('td', { text: String(Math.round(g.meanScore * 10) / 10) })) : null)));
+        el('tr', {}, el('td', { text: 'בונוס מציאת טעויות' }), el('td', { text: String(g.bonus) })))));
   }
 
   boot();

@@ -61,8 +61,11 @@ function allocateReviews_(questions, reviewers, k, rng, attempts) {
  *    reviews: [{ reviewer, question, rank, score }],   only from completed review sets
  *    completedReviewers: [sid],            submitted all assigned reviews + justification
  *    errorQuestions: [qid],                TA-confirmed error in the solution
- *    confirmedFlags: [{ reviewer, question }],
- *    bonusPerFlag: 0.5, bonusCap: 1
+ *    confirmedFlags: [{ reviewer, question }],   flags that earn the bonus (real errors and minor slips)
+ *    bonusPerFlag: 0.5, bonusCap: 1,
+ *    tierOverrides: [{ question, tier, reason }],    TA sets a question's tier (0-2), replacing the computed one
+ *    gradeOverrides: [{ student, valid, competitive, bonus, reason }]   TA sets any of these fields for a student;
+ *                                          a field left empty keeps its computed value; total is recomputed
  *  }
  * Points: 3 for a valid question, 0–2 competitive by tercile of mean rank (1 = best),
  * bonus for confirmed error flags. Ties at a tercile edge all get the higher tier.
@@ -112,6 +115,15 @@ function computeGrades_(input) {
     const s = qStats[id];
     if (s.n === 0) { s.tier = 1; s.note = 'not reviewed: given the middle tier'; }
   });
+  Object.keys(qStats).forEach(id => { qStats[id].computedTier = qStats[id].tier; });
+  (input.tierOverrides || []).forEach(o => {
+    const s = qStats[o.question];
+    if (!s) throw new Error('tier override for an unknown question: ' + o.question);
+    const t = Number(o.tier);
+    if ([0, 1, 2].indexOf(t) < 0) throw new Error('tier override must be 0, 1 or 2: ' + o.question);
+    s.tier = t;
+    s.note = 'tier set by TA (computed ' + s.computedTier + ')' + (o.reason ? ': ' + o.reason : '');
+  });
 
   // bonus per reviewer
   const flagCount = {};
@@ -135,6 +147,16 @@ function computeGrades_(input) {
       meanRank: s ? s.meanRank : null, meanScore: s ? s.meanScore : null, nReviews: s ? s.n : 0,
       note: !qid ? 'no question submitted' : (s && s.note) || ''
     };
+  });
+  const given = v => v !== '' && v != null;
+  (input.gradeOverrides || []).forEach(o => {
+    const g = students[o.student];
+    if (!g) throw new Error('grade override for a student not on the roster: ' + o.student);
+    if (given(o.valid)) g.valid = Number(o.valid);
+    if (given(o.competitive)) g.competitive = Number(o.competitive);
+    if (given(o.bonus)) g.bonus = Number(o.bonus);
+    g.total = g.valid + g.competitive + g.bonus;
+    g.note = (g.note ? g.note + '; ' : '') + 'set by TA' + (o.reason ? ': ' + o.reason : '');
   });
   return { questions: qStats, students: students };
 }
